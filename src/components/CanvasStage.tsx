@@ -1,11 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { BUDDIES, type BuddyId } from '../data/gameData';
 import { sound } from '../utils/sound';
 import {
-  drawBasket,
   drawCloud,
   drawContinuousEarth,
-  drawGiftBubble,
   drawSolarSystemPlanets,
   drawSunOrMoon,
 } from '../utils/canvasArt';
@@ -14,63 +11,39 @@ interface CanvasStageProps {
   treeLevel: number;
   magicLevel: number;
   buddies: Record<string, number>;
-  captains: Record<string, number>;
   isNight: boolean;
   rainbowActive: boolean;
-  magnetActive: boolean;
+  multiBallActive: boolean;
   celebrateTrigger: number;
   onCollectStar: (amount: number) => void;
-  onTreeTap: (chargeBonus?: number) => void;
+  onShotFired: (chargeGain: number) => void;
   onComboChange: (combo: number) => void;
-  onShootStarCaught: () => void;
 }
 
-interface StarDrop {
+type BallKind = 'star' | 'bee' | 'bunny' | 'fox';
+
+interface Ball {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  tier: 0 | 1 | 2;
   radius: number;
-  age: number;
-  magnetized: boolean;
-  toBasket: boolean;
-  activeCatch: boolean;
+  kind: BallKind;
+  hasSplit: boolean;
+  shotMult: number;
+  combo: number;
+  stuckTimer: number;
   rotation: number;
-  vr: number;
 }
 
-interface TreeFruit {
-  rx: number; // relative offset from tree center
-  ry: number;
-  scale: number;
-  tier: 1 | 2;
-}
-
-interface StormCloud {
+interface Peg {
   x: number;
   y: number;
-  vx: number;
-  hp: number;
-  hitFlash: number;
-  active: boolean;
-}
-
-interface Bubble {
-  x: number;
-  y: number;
-  vy: number;
-  vx: number;
   radius: number;
-  wobble: number;
-}
-
-interface ShootingStar {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  active: boolean;
+  tier: 0 | 1 | 2 | 'bumper';
+  hit: boolean;
+  hitTimer: number;
+  pulseOffset: number;
 }
 
 interface Particle {
@@ -86,24 +59,8 @@ interface Particle {
   ring?: boolean;
 }
 
-interface LiveBuddy {
-  id: BuddyId;
-  isCaptain: boolean;
-  x: number;
-  y: number;
-  vx: number;
-  phase: number;
-  actionTimer: number;
-  intervalSec: number;
-  starsPerAction: number;
-  jumpOffset: number;
-  happyTimer: number;
-}
-
 type AssetKey =
   | 'bg'
-  | 'bgEarth'
-  | 'bgSolar'
   | 'bgGalaxy'
   | 'tree'
   | 'treeCosmic'
@@ -115,96 +72,75 @@ type AssetKey =
   | 'star1'
   | 'star2'
   | 'basket'
-  | 'bubble'
   | 'sun'
-  | 'saturn'
-  | 'crown';
+  | 'saturn';
 
 export const CanvasStage: React.FC<CanvasStageProps> = ({
   treeLevel,
   magicLevel,
   buddies,
-  captains,
   isNight,
   rainbowActive,
-  magnetActive,
+  multiBallActive,
   celebrateTrigger,
   onCollectStar,
-  onTreeTap,
+  onShotFired,
   onComboChange,
-  onShootStarCaught,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const assetsRef = useRef<Partial<Record<AssetKey, HTMLImageElement>>>({});
-  const pointerRef = useRef<{ x: number; y: number; active: boolean; isDown: boolean }>({
-    x: -999,
-    y: -999,
+  const pointerRef = useRef<{ x: number; y: number; active: boolean }>({
+    x: 300,
+    y: 260,
     active: false,
-    isDown: false,
   });
 
   const simRef = useRef({
-    stars: [] as StarDrop[],
-    treeFruits: [] as TreeFruit[],
-    bubbles: [] as Bubble[],
+    balls: [] as Ball[],
+    pegs: [] as Peg[],
     particles: [] as Particle[],
-    liveBuddies: [] as LiveBuddy[],
-    shootingStar: { x: 0, y: 0, vx: 0, vy: 0, active: false } as ShootingStar,
-    stormCloud: { x: 0, y: 0, vx: 0, hp: 3, hitFlash: 0, active: false } as StormCloud,
+    aimAngle: Math.PI * 0.5,
+    shotIndex: 0,
+    boardInitialized: false,
+    boardW: 0,
+    boardH: 0,
+    basketX: 300,
+    basketPop: 0,
     treeScaleX: 1,
     treeScaleY: 1,
     treeShake: 0,
-    holdingTree: false,
-    chargeTime: 0,
-    chargeTickTimer: 0,
-    swipeTreeCooldown: 0,
-    basketCount: 0,
-    basketValue: 0,
-    basketPop: 0,
-    combo: 0,
-    comboTimer: 0,
-    bubbleTimer: 6,
-    stormTimer: 16,
-    shootTimer: 7,
-    rainTimer: 0,
-    hasTappedOnce: false,
+    hasShotOnce: false,
     time: 0,
-    trailTimer: 0,
     visualLevel: treeLevel,
+    shootCooldown: 0,
   });
 
   const propsRef = useRef({
     treeLevel,
     magicLevel,
     buddies,
-    captains,
     isNight,
     rainbowActive,
-    magnetActive,
+    multiBallActive,
     onCollectStar,
-    onTreeTap,
+    onShotFired,
     onComboChange,
-    onShootStarCaught,
   });
   propsRef.current = {
     treeLevel,
     magicLevel,
     buddies,
-    captains,
     isNight,
     rainbowActive,
-    magnetActive,
+    multiBallActive,
     onCollectStar,
-    onTreeTap,
+    onShotFired,
     onComboChange,
-    onShootStarCaught,
   };
 
   useEffect(() => {
     const manifest: Record<AssetKey, string> = {
       bg: './assets/bg-day.png',
-      bgEarth: './assets/bg-earth.png',
-      bgSolar: './assets/bg-solar.png',
       bgGalaxy: './assets/bg-galaxy.png',
       tree: './assets/tree-magic.png',
       treeCosmic: './assets/tree-cosmic.png',
@@ -216,10 +152,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       star1: './assets/star-blue.png',
       star2: './assets/star-diamond.png',
       basket: './assets/prop-basket.png',
-      bubble: './assets/prop-gift-bubble.png',
       sun: './assets/planet-sun.png',
       saturn: './assets/planet-saturn.png',
-      crown: './assets/icon-crown.png',
     };
     (Object.keys(manifest) as AssetKey[]).forEach((key) => {
       const img = new Image();
@@ -231,68 +165,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, []);
 
   useEffect(() => {
-    const sim = simRef.current;
-    const canvas = canvasRef.current;
-    const w = canvas ? canvas.clientWidth : 600;
-    const h = canvas ? canvas.clientHeight : 450;
-    const groundY = Math.min(h * 0.72, h - 132);
-
-    const desired: LiveBuddy[] = [];
-    for (const def of BUDDIES) {
-      const capCount = Math.min(captains[def.id] || 0, 3);
-      const normCount = Math.min(buddies[def.id] || 0, 4);
-      const existingCaps = sim.liveBuddies.filter((b) => b.id === def.id && b.isCaptain);
-      const existingNorms = sim.liveBuddies.filter((b) => b.id === def.id && !b.isCaptain);
-
-      const pushBuddy = (existing: LiveBuddy | undefined, isCap: boolean) => {
-        if (existing) {
-          desired.push(existing);
-          return;
-        }
-        const startY =
-          def.id === 'bee'
-            ? h * 0.34 + Math.random() * h * 0.18
-            : def.id === 'owl'
-              ? h * 0.28 + Math.random() * 20
-              : groundY + Math.random() * 8;
-        desired.push({
-          id: def.id,
-          isCaptain: isCap,
-          x: w * 0.18 + Math.random() * w * 0.64,
-          y: startY,
-          vx: (Math.random() > 0.5 ? 1 : -1) * (def.id === 'fox' ? 88 : 56),
-          phase: Math.random() * Math.PI * 2,
-          actionTimer: Math.random() * def.intervalSec,
-          intervalSec: def.intervalSec,
-          starsPerAction: def.starsPerAction,
-          jumpOffset: 0,
-          happyTimer: 0,
-        });
-      };
-
-      for (let i = 0; i < capCount; i++) pushBuddy(existingCaps[i], true);
-      for (let i = 0; i < normCount; i++) pushBuddy(existingNorms[i], false);
-    }
-    sim.liveBuddies = desired;
-  }, [buddies, captains]);
-
-  useEffect(() => {
     if (celebrateTrigger <= 0) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     const colors = ['#FFD43B', '#FF6B6B', '#51CF66', '#339AF0', '#CC5DE8'];
-    for (let i = 0; i < 42; i++) {
-      const angle = (Math.PI * 2 * i) / 42;
-      const speed = 100 + Math.random() * 200;
+    for (let i = 0; i < 40; i++) {
+      const a = (Math.PI * 2 * i) / 40;
+      const spd = 100 + Math.random() * 190;
       simRef.current.particles.push({
         x: w * 0.5,
         y: h * 0.42,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 60,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 60,
         life: 0,
-        maxLife: 1.15,
+        maxLife: 1.1,
         color: colors[i % colors.length],
         size: 6 + Math.random() * 4,
       });
@@ -308,69 +196,180 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     let animId = 0;
     let lastTime = performance.now();
 
+    const generateBoard = (w: number, h: number) => {
+      const groundY = Math.min(h * 0.72, h - 145);
+      const topY = 122;
+      const botY = groundY - 66;
+      const rows = Math.min(5, 3 + Math.floor(propsRef.current.treeLevel / 6));
+      const cols = w < 520 ? 5 : 7;
+      const padX = Math.max(46, w * 0.14);
+      const usableW = Math.max(180, w - padX * 2);
+      const pegs: Peg[] = [];
+
+      for (let r = 0; r < rows; r++) {
+        const y = topY + ((botY - topY) * r) / Math.max(1, rows - 1);
+        const rowCols = r % 2 === 1 ? cols - 1 : cols;
+        const offset = r % 2 === 1 ? usableW / (cols * 2) : 0;
+        for (let c = 0; c < rowCols; c++) {
+          const x =
+            padX +
+            offset +
+            (rowCols > 1 ? (usableW - offset * 2) * (c / (rowCols - 1)) : usableW * 0.5);
+          const roll = Math.random();
+          let tier: 0 | 1 | 2 | 'bumper' = 0;
+          if (roll < 0.09) tier = 'bumper';
+          else if (roll < 0.15 + propsRef.current.magicLevel * 0.03) tier = 2;
+          else if (roll < 0.36 + propsRef.current.magicLevel * 0.05) tier = 1;
+
+          pegs.push({
+            x,
+            y,
+            radius: tier === 'bumper' ? 19 : tier === 2 ? 18 : 15,
+            tier,
+            hit: false,
+            hitTimer: 0,
+            pulseOffset: Math.random() * Math.PI * 2,
+          });
+        }
+      }
+      simRef.current.pegs = pegs;
+      simRef.current.boardInitialized = true;
+      simRef.current.boardW = w;
+      simRef.current.boardH = h;
+    };
+
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (
+        !simRef.current.boardInitialized ||
+        Math.abs(simRef.current.boardW - rect.width) > 40
+      ) {
+        generateBoard(rect.width, rect.height);
+      }
     };
 
     resize();
     window.addEventListener('resize', resize);
 
-    const getTierValue = (tier: 0 | 1 | 2) => {
+    const getNextBallKind = (idx: number): BallKind => {
+      const unlocked: BallKind[] = ['star'];
+      if ((propsRef.current.buddies.bee || 0) > 0) unlocked.push('bee');
+      if ((propsRef.current.buddies.bunny || 0) > 0) unlocked.push('bunny');
+      if ((propsRef.current.buddies.fox || 0) > 0) unlocked.push('fox');
+      return unlocked[idx % unlocked.length];
+    };
+
+    const getPegValue = (tier: 0 | 1 | 2 | 'bumper') => {
+      if (tier === 'bumper') return 2;
       const base = tier === 2 ? 25 : tier === 1 ? 5 : 1;
       const magicMult = 1 + propsRef.current.magicLevel * 0.5;
-      const owlCount = (propsRef.current.buddies.owl || 0) + (propsRef.current.captains.owl || 0) * 3;
-      const nightBoost = propsRef.current.isNight && owlCount > 0 ? 2 : 1;
-      return Math.max(1, Math.round(base * magicMult * nightBoost));
+      const owlBoost = propsRef.current.isNight && (propsRef.current.buddies.owl || 0) > 0 ? 2 : 1;
+      return Math.max(1, Math.round(base * magicMult * owlBoost));
     };
 
-    const spawnStar = (
-      x: number,
-      y: number,
-      tier: 0 | 1 | 2,
-      vx?: number,
-      vy?: number
-    ) => {
-      const radius = tier === 2 ? 21 : tier === 1 ? 17 : 13;
-      simRef.current.stars.push({
-        x,
-        y,
-        vx: vx ?? (Math.random() - 0.5) * 210,
-        vy: vy ?? -(165 + Math.random() * 140),
-        tier,
-        radius,
-        age: 0,
-        magnetized: false,
-        toBasket: false,
-        activeCatch: false,
-        rotation: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 6,
-      });
-    };
-
-    const spawnFireworkAt = (fx: number, fy: number, count = 24) => {
-      const colors = ['#FFD43B', '#FF6B6B', '#51CF66', '#339AF0', '#CC5DE8'];
+    const spawnBurst = (fx: number, fy: number, color: string, count = 12) => {
       for (let i = 0; i < count; i++) {
         const a = (Math.PI * 2 * i) / count;
-        const spd = 80 + Math.random() * 140;
+        const spd = 70 + Math.random() * 120;
         simRef.current.particles.push({
           x: fx,
           y: fy,
           vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd - 40,
+          vy: Math.sin(a) * spd - 30,
           life: 0,
-          maxLife: 0.9,
-          color: colors[i % colors.length],
-          size: 5 + Math.random() * 3,
+          maxLife: 0.65,
+          color,
+          size: 4.5 + Math.random() * 2.5,
         });
       }
     };
 
+    const hitPeg = (peg: Peg, ball: Ball) => {
+      if (peg.hit && peg.tier !== 'bumper') return;
+
+      if (peg.tier === 'bumper') {
+        ball.shotMult = Math.min(8, ball.shotMult * 2);
+        peg.hitTimer = 0.25;
+        sound.playMerge(2);
+        simRef.current.particles.push({
+          x: peg.x,
+          y: peg.y - 14,
+          vx: 0,
+          vy: -40,
+          life: 0,
+          maxLife: 0.75,
+          color: '#AE3EC9',
+          size: 20,
+          text: `×${ball.shotMult}`,
+        });
+        spawnBurst(peg.x, peg.y, '#CC5DE8', 10);
+        return;
+      }
+
+      peg.hit = true;
+      peg.hitTimer = 0.28;
+      ball.combo += 1;
+      propsRef.current.onComboChange(ball.combo);
+      sound.playStarCollect(ball.combo);
+
+      const val = getPegValue(peg.tier) * ball.shotMult * (propsRef.current.rainbowActive ? 2 : 1);
+      propsRef.current.onCollectStar(val);
+
+      simRef.current.particles.push({
+        x: peg.x,
+        y: peg.y - 12,
+        vx: 0,
+        vy: -45,
+        life: 0,
+        maxLife: 0.7,
+        color: peg.tier === 2 ? '#AE3EC9' : peg.tier === 1 ? '#1971C2' : '#E67700',
+        size: 16,
+        text: `+${val}`,
+      });
+
+      const burstColor = peg.tier === 2 ? '#F783AC' : peg.tier === 1 ? '#74C0FC' : '#FFD43B';
+      spawnBurst(peg.x, peg.y, burstColor, peg.tier === 2 ? 16 : 9);
+
+      // Bunny Ball splits into 2 on first peg hit!
+      if (ball.kind === 'bunny' && !ball.hasSplit) {
+        ball.hasSplit = true;
+        simRef.current.balls.push({
+          ...ball,
+          vx: -ball.vx * 0.9,
+          vy: -Math.abs(ball.vy) * 0.85,
+          hasSplit: true,
+          radius: 13,
+        });
+      }
+
+      // Fox Ball explodes nearby pegs in 85px shockwave!
+      if (ball.kind === 'fox' && !ball.hasSplit) {
+        ball.hasSplit = true;
+        simRef.current.particles.push({
+          x: peg.x,
+          y: peg.y,
+          vx: 0,
+          vy: 0,
+          life: 0,
+          maxLife: 0.4,
+          color: '#FF922B',
+          size: 88,
+          ring: true,
+        });
+        for (const other of simRef.current.pegs) {
+          if (!other.hit && other.tier !== 'bumper' && Math.hypot(other.x - peg.x, other.y - peg.y) <= 88) {
+            hitPeg(other, ball);
+          }
+        }
+      }
+    };
+
     const tick = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const dt = Math.min((now - lastTime) / 1000, 0.04);
       lastTime = now;
 
       const sim = simRef.current;
@@ -380,439 +379,180 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
-      const groundY = Math.min(h * 0.72, h - 132);
+      const groundY = Math.min(h * 0.72, h - 145);
       const baseX = w * 0.5;
-      const basketX = baseX - 92;
-      const basketY = groundY + 4;
+      const launcherX = w * 0.5;
+      const launcherY = 42;
 
-      if (sim.combo > 0) {
-        sim.comboTimer -= dt;
-        if (sim.comboTimer <= 0) {
-          sim.combo = 0;
-          props.onComboChange(0);
-        }
-      }
-
-      // Hold-to-charge tree animation & sound
-      if (sim.holdingTree) {
-        sim.chargeTime = Math.min(1.0, sim.chargeTime + dt * 1.05);
-        sim.treeScaleX = 1 + sim.chargeTime * 0.16;
-        sim.treeScaleY = 1 - sim.chargeTime * 0.16;
-        sim.treeShake = sim.chargeTime * 2.5;
-        sim.chargeTickTimer -= dt;
-        if (sim.chargeTickTimer <= 0) {
-          sim.chargeTickTimer = 0.16;
-          sound.playChargeTick(sim.chargeTime);
-        }
-      } else {
-        sim.treeScaleX += (1 - sim.treeScaleX) * Math.min(1, dt * 14);
-        sim.treeScaleY += (1 - sim.treeScaleY) * Math.min(1, dt * 14);
-        sim.treeShake *= Math.max(0, 1 - dt * 12);
-      }
-
+      if (sim.shootCooldown > 0) sim.shootCooldown -= dt;
       sim.basketPop *= Math.max(0, 1 - dt * 10);
-      if (sim.swipeTreeCooldown > 0) sim.swipeTreeCooldown -= dt;
+      sim.treeScaleX += (1 - sim.treeScaleX) * Math.min(1, dt * 14);
+      sim.treeScaleY += (1 - sim.treeScaleY) * Math.min(1, dt * 14);
+      sim.treeShake *= Math.max(0, 1 - dt * 12);
 
-      sim.bubbleTimer -= dt;
-      if (sim.bubbleTimer <= 0) {
-        sim.bubbleTimer = 10 + Math.random() * 6;
-        sim.bubbles.push({
-          x: w * 0.15 + Math.random() * w * 0.7,
-          y: h * 0.72,
-          vy: -(32 + Math.random() * 18),
-          vx: (Math.random() - 0.5) * 18,
-          radius: 28,
-          wobble: Math.random() * Math.PI * 2,
-        });
+      // Update Aim Angle smoothly toward pointer
+      if (pointerRef.current.active) {
+        const dx = pointerRef.current.x - launcherX;
+        const dy = Math.max(24, pointerRef.current.y - launcherY);
+        sim.aimAngle = Math.max(0.24, Math.min(Math.PI - 0.24, Math.atan2(dy, dx)));
       }
 
-      // Mischievous Storm Cloud event (only in atmospheric eras)
-      sim.visualLevel += (props.treeLevel - sim.visualLevel) * Math.min(1, dt * 3.2);
-      const lvl = sim.visualLevel;
-      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-      const spaceMix = clamp01((lvl - 25) / 25);
+      // Moving Wooden Basket at the bottom
+      const owlCount = props.buddies.owl || 0;
+      const basketWidth = 76 * (1 + Math.min(owlCount, 4) * 0.14);
+      const basketY = groundY - 6;
+      const travel = Math.max(60, w * 0.34);
+      sim.basketX = baseX + Math.sin(sim.time * 1.15) * travel;
 
-      if (!sim.stormCloud.active && spaceMix < 0.75) {
-        sim.stormTimer -= dt;
-        if (sim.stormTimer <= 0) {
-          sim.stormTimer = 22 + Math.random() * 12;
-          const fromLeft = Math.random() > 0.5;
-          sim.stormCloud = {
-            x: fromLeft ? -50 : w + 50,
-            y: groundY - 190 - Math.random() * 50,
-            vx: fromLeft ? 34 : -34,
-            hp: 3,
-            hitFlash: 0,
-            active: true,
-          };
-        }
-      }
-      if (sim.stormCloud.active) {
-        sim.stormCloud.x += sim.stormCloud.vx * dt;
-        sim.stormCloud.hitFlash = Math.max(0, sim.stormCloud.hitFlash - dt * 5);
-        if (
-          (sim.stormCloud.vx > 0 && sim.stormCloud.x > w + 70) ||
-          (sim.stormCloud.vx < 0 && sim.stormCloud.x < -70)
-        ) {
-          sim.stormCloud.active = false;
-        }
-      }
+      // Update Balls & Peg Collisions
+      for (let i = sim.balls.length - 1; i >= 0; i--) {
+        const b = sim.balls[i];
+        b.vy += 470 * dt; // crisp gravity
+        b.rotation += b.vx * 0.015 * dt;
 
-      if (props.isNight && !sim.shootingStar.active) {
-        sim.shootTimer -= dt;
-        if (sim.shootTimer <= 0) {
-          sim.shootTimer = 9 + Math.random() * 6;
-          sim.shootingStar = {
-            x: -30,
-            y: 45 + Math.random() * 90,
-            vx: 240,
-            vy: 42,
-            active: true,
-          };
-        }
-      }
-      if (sim.shootingStar.active) {
-        sim.shootingStar.x += sim.shootingStar.vx * dt;
-        sim.shootingStar.y += sim.shootingStar.vy * dt;
-        if (sim.shootingStar.x > w + 50) {
-          sim.shootingStar.active = false;
-        }
-      }
-
-      if (props.rainbowActive) {
-        sim.rainTimer -= dt;
-        if (sim.rainTimer <= 0) {
-          sim.rainTimer = 0.2;
-          const tier: 0 | 1 | 2 = props.magicLevel >= 3 ? 1 : 0;
-          spawnStar(
-            w * 0.1 + Math.random() * w * 0.8,
-            -10,
-            tier,
-            (Math.random() - 0.5) * 60,
-            70
-          );
-        }
-      }
-
-      // Live Buddy Synergy AI
-      for (const b of sim.liveBuddies) {
-        b.phase += dt * 3;
-        b.jumpOffset *= Math.max(0, 1 - dt * 8);
-        if (b.happyTimer > 0) b.happyTimer -= dt;
-
-        const happyMult = b.happyTimer > 0 ? 2 : 1;
-        const capMult = b.isCaptain ? 2.5 : 1;
-        const speedMult = happyMult * (b.isCaptain ? 1.3 : 1);
-
-        if (b.id === 'bee') {
-          b.x += b.vx * speedMult * dt;
-          b.y += Math.sin(b.phase) * 30 * dt;
-          if (b.x < 40 || b.x > w - 40) b.vx *= -1;
-        } else if (b.id === 'bunny') {
-          let targetStar: StarDrop | null = null;
-          let minD = 9999;
-          for (const s of sim.stars) {
-            if (!s.magnetized && s.y > groundY - 30) {
-              const d = Math.abs(s.x - b.x);
+        // Bee Ball gently steers toward nearest unhit Blue/Diamond peg
+        if (b.kind === 'bee') {
+          let bestPeg: Peg | null = null;
+          let minD = 190;
+          for (const p of sim.pegs) {
+            if (!p.hit && p.tier !== 'bumper') {
+              const d = Math.hypot(p.x - b.x, p.y - b.y);
               if (d < minD) {
                 minD = d;
-                targetStar = s;
+                bestPeg = p;
               }
             }
           }
-          if (targetStar) {
-            const dir = targetStar.x > b.x ? 1 : -1;
-            b.vx = dir * 112;
-            b.x += b.vx * speedMult * dt;
-            if (Math.abs(targetStar.x - b.x) < 28) {
-              targetStar.magnetized = true;
-              targetStar.toBasket = spaceMix < 0.85;
-              b.jumpOffset = -14;
-            }
-          } else {
-            b.x += b.vx * speedMult * dt;
-            if (b.x < 45 || b.x > w - 45) b.vx *= -1;
-          }
-          b.y = groundY + 6 - Math.abs(Math.sin(b.phase * 1.4)) * 16;
-        } else if (b.id === 'fox') {
-          b.x += b.vx * speedMult * dt;
-          if (b.x < 45 || b.x > w - 45) b.vx *= -1;
-          b.y = groundY + 6 - Math.abs(Math.sin(b.phase * 1.2)) * 8;
-        } else if (b.id === 'owl') {
-          if (props.isNight) {
-            b.x = w * 0.5 + Math.sin(b.phase * 0.45) * 68;
+          if (bestPeg) {
+            b.vx += ((bestPeg.x - b.x) / minD) * 260 * dt;
           }
         }
 
-        const owlCanAct = b.id !== 'owl' || props.isNight;
-        if (owlCanAct) {
-          b.actionTimer += dt * happyMult;
-          if (b.actionTimer >= b.intervalSec) {
-            b.actionTimer = 0;
-            const spawnTier: 0 | 1 | 2 =
-              b.isCaptain || props.magicLevel >= 2 ? 1 : 0;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
 
-            if (b.id === 'bee' && sim.treeFruits.length < 6) {
-              // Bee grows a glowing blue star-fruit directly on the tree canopy!
-              sim.treeFruits.push({
-                rx: (Math.random() - 0.5) * 110,
-                ry: -105 - Math.random() * 85,
-                scale: 0.2,
-                tier: b.isCaptain ? 2 : 1,
-              });
-            } else if (b.id === 'fox') {
-              // Fox bonks the tree: drops stars AND shakes down all hanging bee fruits!
-              sim.treeScaleX = 1.09;
-              sim.treeScaleY = 0.92;
-              sim.treeShake = 3.5;
-              spawnStar(baseX, groundY - 120, spawnTier);
-              if (b.isCaptain) spawnStar(baseX, groundY - 120, spawnTier);
-              for (const fruit of sim.treeFruits) {
-                spawnStar(
-                  baseX + fruit.rx,
-                  groundY + fruit.ry,
-                  fruit.tier,
-                  (Math.random() - 0.5) * 180,
-                  -90
-                );
-              }
-              sim.treeFruits = [];
-            } else {
-              const count = Math.max(1, Math.round(capMult * 0.6));
-              for (let k = 0; k < count; k++) {
-                spawnStar(b.x, b.y - 12, spawnTier, (Math.random() - 0.5) * 90, -140);
-              }
-            }
-            b.jumpOffset = -12;
+        // Wall bounces
+        if (b.x < b.radius + 10) {
+          b.x = b.radius + 10;
+          b.vx = Math.abs(b.vx) * 0.9;
+        } else if (b.x > w - b.radius - 10) {
+          b.x = w - b.radius - 10;
+          b.vx = -Math.abs(b.vx) * 0.9;
+        }
+        if (b.y < b.radius + 8) {
+          b.y = b.radius + 8;
+          b.vy = Math.abs(b.vy) * 0.8;
+        }
+
+        // Anti-stuck check
+        if (Math.hypot(b.vx, b.vy) < 40) {
+          b.stuckTimer += dt;
+          if (b.stuckTimer > 0.45) {
+            b.vx += (Math.random() > 0.5 ? 1 : -1) * 140;
+            b.vy = -120;
+            b.stuckTimer = 0;
           }
-        }
-      }
-
-      // Grow tree fruits smoothly
-      for (const fruit of sim.treeFruits) {
-        fruit.scale = Math.min(1, fruit.scale + dt * 2.5);
-      }
-
-      // Physical 3-in-1 Star Chain Merge
-      for (let tier = 0 as 0 | 1; tier <= 1; tier = (tier + 1) as 0 | 1) {
-        const candidates = sim.stars.filter(
-          (s) => s.tier === tier && !s.magnetized && s.age > 0.25
-        );
-        if (candidates.length >= 3) {
-          const anchor = candidates[0];
-          const nearby = candidates.filter(
-            (s) => Math.hypot(s.x - anchor.x, s.y - anchor.y) < 58
-          );
-          if (nearby.length >= 3) {
-            const toRemove = new Set(nearby.slice(0, 3));
-            sim.stars = sim.stars.filter((s) => !toRemove.has(s));
-            const nextTier = (tier + 1) as 1 | 2;
-            spawnStar(anchor.x, anchor.y - 12, nextTier, 0, -150);
-            sound.playMerge(nextTier);
-            sim.particles.push({
-              x: anchor.x,
-              y: anchor.y,
-              vx: 0,
-              vy: 0,
-              life: 0,
-              maxLife: 0.45,
-              color: nextTier === 2 ? '#CC5DE8' : '#339AF0',
-              size: 46,
-              ring: true,
-            });
-            break;
-          }
-        }
-      }
-
-      for (let i = sim.bubbles.length - 1; i >= 0; i--) {
-        const bub = sim.bubbles[i];
-        bub.wobble += dt * 3;
-        bub.x += (bub.vx + Math.sin(bub.wobble) * 14) * dt;
-        bub.y += bub.vy * dt;
-        if (bub.y < -40) sim.bubbles.splice(i, 1);
-      }
-
-      // Swipe Halo active interactions when dragging
-      const ptr = pointerRef.current;
-      if (ptr.isDown && !sim.holdingTree) {
-        // 1. Swipe over tree canopy shakes loose stars continuously!
-        if (
-          sim.swipeTreeCooldown <= 0 &&
-          Math.abs(ptr.x - baseX) <= 125 &&
-          ptr.y >= groundY - 260 &&
-          ptr.y <= groundY - 40
-        ) {
-          sim.swipeTreeCooldown = 0.26;
-          sim.treeScaleX = 1.07;
-          sim.treeScaleY = 0.94;
-          sim.treeShake = 2.5;
-          sound.playTreeTap();
-          props.onTreeTap(6);
-          const tier: 0 | 1 | 2 = props.magicLevel >= 3 ? 2 : props.magicLevel >= 1 ? 1 : 0;
-          spawnStar(ptr.x, ptr.y, tier);
-        }
-
-        // 2. Swipe over hanging bee fruits harvests them!
-        for (let f = sim.treeFruits.length - 1; f >= 0; f--) {
-          const fruit = sim.treeFruits[f];
-          const fx = baseX + fruit.rx;
-          const fy = groundY + fruit.ry;
-          if (Math.hypot(ptr.x - fx, ptr.y - fy) < 42) {
-            sim.treeFruits.splice(f, 1);
-            sound.playBubblePop();
-            spawnStar(fx, fy, fruit.tier, (Math.random() - 0.5) * 120, -140);
-          }
-        }
-
-        // 3. Swipe over storm cloud swats it away!
-        if (
-          sim.stormCloud.active &&
-          sim.stormCloud.hitFlash <= 0 &&
-          Math.hypot(ptr.x - sim.stormCloud.x, ptr.y - sim.stormCloud.y) < 55
-        ) {
-          sim.stormCloud.hp -= 1;
-          sim.stormCloud.hitFlash = 1;
-          sound.playBubblePop();
-          if (sim.stormCloud.hp <= 0) {
-            sim.stormCloud.active = false;
-            sound.playLevelUp();
-            spawnFireworkAt(sim.stormCloud.x, sim.stormCloud.y, 18);
-            spawnStar(sim.stormCloud.x, sim.stormCloud.y, 2, 0, -120);
-          }
-        }
-      }
-
-      // Update stars & Basket / Jar collection
-      const jarX = w * 0.5;
-      const jarY = 10;
-      const magnetRadius = ptr.isDown ? 72 : 54;
-
-      for (let i = sim.stars.length - 1; i >= 0; i--) {
-        const s = sim.stars[i];
-        s.age += dt;
-        s.rotation += s.vr * dt;
-
-        if (props.magnetActive && !s.magnetized) {
-          s.magnetized = true;
-          s.activeCatch = true;
-          s.toBasket = false;
-        }
-
-        const distPtr = Math.hypot(ptr.x - s.x, ptr.y - s.y);
-        if (!s.magnetized && distPtr < magnetRadius && s.age > 0.12) {
-          s.magnetized = true;
-          s.activeCatch = s.age < 2.2;
-          s.toBasket = false;
-        }
-
-        if (!s.magnetized && s.age > 5.5) {
-          s.magnetized = true;
-          s.activeCatch = false;
-          s.toBasket = spaceMix < 0.85;
-        }
-
-        if (s.magnetized) {
-          const targetX = s.toBasket ? basketX : jarX;
-          const targetY = s.toBasket ? basketY : jarY;
-          const dx = targetX - s.x;
-          const dy = targetY - s.y;
-          const dist = Math.hypot(dx, dy);
-
-          if (dist < 28) {
-            let val = getTierValue(s.tier);
-            if (s.toBasket) {
-              // Deliver into Wooden Basket (at 10/10, launches ×2 firework burst!)
-              sim.basketCount += 1;
-              sim.basketValue += val;
-              sim.basketPop = 1;
-              sound.playStarCollect(sim.basketCount);
-              if (sim.basketCount >= 10) {
-                const bonusTotal = sim.basketValue * 2;
-                sim.basketCount = 0;
-                sim.basketValue = 0;
-                sound.playBasketLaunch();
-                spawnFireworkAt(basketX, basketY - 30, 28);
-                props.onCollectStar(bonusTotal);
-                sim.particles.push({
-                  x: basketX,
-                  y: basketY - 36,
-                  vx: 0,
-                  vy: -55,
-                  life: 0,
-                  maxLife: 1.05,
-                  color: '#D9480F',
-                  size: 22,
-                  text: `+${bonusTotal} ×2`,
-                });
-              }
-            } else {
-              if (s.activeCatch) {
-                val *= 2;
-                sim.combo += 1;
-                sim.comboTimer = 1.6;
-                props.onComboChange(sim.combo);
-                if (sim.combo % 5 === 0) val *= 2;
-              }
-              sound.playStarCollect(sim.combo);
-              props.onCollectStar(val);
-              sim.particles.push({
-                x: s.x,
-                y: s.y + 18,
-                vx: 0,
-                vy: -45,
-                life: 0,
-                maxLife: 0.7,
-                color: s.activeCatch ? '#E67700' : '#495057',
-                size: 16,
-                text: `+${val}`,
-              });
-            }
-            sim.stars.splice(i, 1);
-            continue;
-          }
-          const pullSpeed = 720;
-          s.x += (dx / dist) * pullSpeed * dt;
-          s.y += (dy / dist) * pullSpeed * dt;
         } else {
-          s.vy += 480 * dt;
-          s.x += s.vx * dt;
-          s.y += s.vy * dt;
+          b.stuckTimer = 0;
+        }
 
-          if (s.x < 24) {
-            s.x = 24;
-            s.vx = Math.abs(s.vx);
-          } else if (s.x > w - 24) {
-            s.x = w - 24;
-            s.vx = -Math.abs(s.vx);
-          }
+        // Peg collisions
+        for (const p of sim.pegs) {
+          if (p.hit && p.hitTimer <= 0) continue;
+          const dx = b.x - p.x;
+          const dy = b.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = b.radius + p.radius;
+          if (dist < minDist && dist > 0.01) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            b.x = p.x + nx * minDist;
+            b.y = p.y + ny * minDist;
 
-          if (s.y > groundY + 6) {
-            s.y = groundY + 6;
-            s.vy = -Math.abs(s.vy) * 0.5;
-            s.vx *= 0.78;
+            const dot = b.vx * nx + b.vy * ny;
+            const bounce = p.tier === 'bumper' ? 1.18 : 0.84;
+            b.vx = (b.vx - 2 * dot * nx) * bounce;
+            b.vy = (b.vy - 2 * dot * ny) * bounce;
+
+            // Cap max speed
+            const spd = Math.hypot(b.vx, b.vy);
+            if (spd > 780) {
+              b.vx = (b.vx / spd) * 780;
+              b.vy = (b.vy / spd) * 780;
+            }
+
+            hitPeg(p, b);
           }
         }
-      }
 
-      if (ptr.active) {
-        sim.trailTimer -= dt;
-        if (sim.trailTimer <= 0) {
-          sim.trailTimer = 0.032;
-          const trailColors = ['#FFD43B', '#FF8787', '#74C0FC', '#B197FC'];
+        // Check Moving Basket Catch!
+        if (
+          b.vy > 0 &&
+          Math.abs(b.x - sim.basketX) <= basketWidth * 0.55 &&
+          Math.abs(b.y - basketY) <= 28
+        ) {
+          const jackpot = Math.max(10, (b.combo + 2) * 3 * b.shotMult);
+          sound.playBasketLaunch();
+          sim.basketPop = 1;
+          props.onCollectStar(jackpot);
+          spawnBurst(sim.basketX, basketY - 12, '#FFD43B', 22);
           sim.particles.push({
-            x: ptr.x,
-            y: ptr.y,
-            vx: (Math.random() - 0.5) * 20,
-            vy: (Math.random() - 0.5) * 20,
+            x: sim.basketX,
+            y: basketY - 28,
+            vx: 0,
+            vy: -55,
             life: 0,
-            maxLife: 0.4,
-            color: trailColors[Math.floor(Math.random() * trailColors.length)],
-            size: ptr.isDown ? 6.5 : 4.5,
+            maxLife: 1.0,
+            color: '#D9480F',
+            size: 20,
+            text: `+${jackpot} ×2`,
           });
+          sim.balls.splice(i, 1);
+          continue;
+        }
+
+        // Ball fell past bottom
+        if (b.y > h + 30) {
+          sim.balls.splice(i, 1);
+          if (sim.balls.length === 0) {
+            props.onComboChange(0);
+          }
         }
       }
 
+      // Remove hit pegs after flash & check Board Clear Fever!
+      let remainingCollectibles = 0;
+      for (let i = sim.pegs.length - 1; i >= 0; i--) {
+        const p = sim.pegs[i];
+        if (p.hitTimer > 0) p.hitTimer -= dt;
+        if (p.hit && p.hitTimer <= 0) {
+          sim.pegs.splice(i, 1);
+        } else if (p.tier !== 'bumper') {
+          remainingCollectibles++;
+        }
+      }
+
+      if (sim.boardInitialized && remainingCollectibles <= 2) {
+        // FEVER BOARD CLEAR!
+        sound.playLevelUp();
+        const clearBonus = 25 + props.treeLevel * 5;
+        props.onCollectStar(clearBonus);
+        spawnBurst(w * 0.5, h * 0.4, '#FF6B6B', 30);
+        sim.particles.push({
+          x: w * 0.5,
+          y: h * 0.36,
+          vx: 0,
+          vy: -45,
+          life: 0,
+          maxLife: 1.2,
+          color: '#2F9E44',
+          size: 24,
+          text: `+${clearBonus} 🌈`,
+        });
+        generateBoard(w, h);
+      }
+
+      // Update Particles
       for (let i = sim.particles.length - 1; i >= 0; i--) {
         const p = sim.particles[i];
         p.life += dt;
@@ -822,12 +562,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        if (!p.text && !p.ring && p.maxLife > 0.5) {
-          p.vy += 200 * dt;
-        }
+        if (!p.text && !p.ring) p.vy += 180 * dt;
       }
 
-      // --- RENDER CONTINUOUS ZOOM-OUT WORLD ---
+      // --- RENDER CONTINUOUS COSMIC WORLD + TREE PEGBOARD ---
+      sim.visualLevel += (props.treeLevel - sim.visualLevel) * Math.min(1, dt * 3.2);
+      const lvl = sim.visualLevel;
+      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+      const spaceMix = clamp01((lvl - 25) / 25);
       const galaxyMix = clamp01((lvl - 100) / 15);
       const solarAlpha = clamp01((lvl - 75) / 12);
 
@@ -885,38 +627,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         ctx.fillStyle = `rgba(18, 28, 56, ${0.56 * (1 - spaceMix * 0.6)})`;
         ctx.fillRect(0, 0, w, h);
       } else if (props.rainbowActive) {
-        ctx.fillStyle = 'rgba(255, 224, 240, 0.22)';
+        ctx.fillStyle = 'rgba(255, 224, 240, 0.2)';
         ctx.fillRect(0, 0, w, h);
-        const rainbowColors = ['#FF6B6B', '#FFA94D', '#FFE066', '#69DB7C', '#4DABF7', '#B197FC'];
-        rainbowColors.forEach((c, idx) => {
-          ctx.beginPath();
-          ctx.arc(w * 0.5, groundY, Math.min(w, h) * 0.45 - idx * 9, Math.PI, 0);
-          ctx.strokeStyle = c;
-          ctx.globalAlpha = 0.48;
-          ctx.lineWidth = 9;
-          ctx.stroke();
-        });
-        ctx.globalAlpha = 1;
       }
 
       if (spaceMix < 0.9) {
         ctx.save();
         ctx.globalAlpha = 1 - spaceMix;
         if (!props.isNight && assets.sun) {
-          const sunS = 68;
-          ctx.drawImage(assets.sun, w - 58 - sunS / 2, 56 - sunS / 2, sunS, sunS);
+          const sunS = 62;
+          ctx.drawImage(assets.sun, w - 52 - sunS / 2, 48 - sunS / 2, sunS, sunS);
         } else {
-          drawSunOrMoon(ctx, w - 58, 56, props.isNight, sim.time);
+          drawSunOrMoon(ctx, w - 52, 48, props.isNight, sim.time);
         }
-        ctx.restore();
-      }
-
-      if (sim.shootingStar.active && assets.star1) {
-        const sz = 42;
-        ctx.save();
-        ctx.translate(sim.shootingStar.x, sim.shootingStar.y);
-        ctx.rotate(sim.time * 6);
-        ctx.drawImage(assets.star1, -sz / 2, -sz / 2, sz, sz);
         ctx.restore();
       }
 
@@ -947,13 +670,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         }
       }
 
+      // Shrinking Earth beneath Tree
       const earthRadius = Math.max(20, 3200 * Math.pow(0.925, lvl - 1));
       const earthTopY = groundY - 4;
       drawContinuousEarth(ctx, baseX, earthTopY, earthRadius, spaceMix, sim.time);
 
       const treeGrowth =
         lvl <= 30
-          ? 0.50 + (lvl - 1) * 0.017
+          ? 0.52 + (lvl - 1) * 0.016
           : 1.0 + Math.log2(1 + (lvl - 30)) * 0.06;
       const cosmicTreeAlpha = clamp01((lvl - 42) / 12);
 
@@ -963,7 +687,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         const treeW = treeH * (img.width / img.height);
         const rootSink = isCosmic ? Math.min(earthRadius * 0.7, treeH * 0.17) : 12;
         ctx.save();
-        ctx.globalAlpha = alpha;
+        ctx.globalAlpha = alpha * 0.88;
         ctx.translate(baseX + Math.sin(sim.treeShake) * 5, earthTopY + rootSink);
         ctx.scale(sim.treeScaleX, sim.treeScaleY);
         ctx.drawImage(img, -treeW / 2, -treeH, treeW, treeH);
@@ -977,213 +701,132 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         drawTreeImg(assets.treeCosmic, cosmicTreeAlpha, true);
       }
 
-      // Draw Hold-to-Charge Golden Ring around Tree
-      if (sim.holdingTree && sim.chargeTime > 0.1) {
+      // Draw Pegboard Stars & Bumpers
+      for (const p of sim.pegs) {
+        const pulse = 1 + Math.sin(sim.time * 3 + p.pulseOffset) * 0.06;
         ctx.save();
-        ctx.strokeStyle = 'rgba(255, 212, 59, 0.9)';
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(
-          baseX,
-          groundY - 95,
-          54,
-          -Math.PI / 2,
-          -Math.PI / 2 + Math.PI * 2 * sim.chargeTime
-        );
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Hanging Bee Star-Fruits on Tree Canopy
-      for (const fruit of sim.treeFruits) {
-        const starImg = fruit.tier === 2 ? assets.star2 : assets.star1;
-        if (starImg) {
-          const sz = 28 * fruit.scale;
-          const fx = baseX + fruit.rx;
-          const fy = groundY + fruit.ry + Math.sin(sim.time * 4 + fruit.rx) * 3;
-          ctx.save();
-          ctx.drawImage(starImg, fx - sz / 2, fy - sz / 2, sz, sz);
-          ctx.restore();
-        }
-      }
-
-      // Wooden Basket with 0..10 Fill Ring & Bounce
-      if (spaceMix < 0.85) {
-        ctx.save();
-        ctx.globalAlpha = 1 - spaceMix;
-        const bScale = 1 + sim.basketPop * 0.22;
-        if (assets.basket) {
-          const bw = 54 * bScale;
-          const bh = bw * (assets.basket.height / assets.basket.width);
-          ctx.drawImage(assets.basket, basketX - bw / 2, basketY + 6 - bh / 2, bw, bh);
-        } else {
-          drawBasket(ctx, basketX, basketY + 6);
-        }
-        // Progress arc around basket (0/10 -> 10/10)
-        if (sim.basketCount > 0) {
-          ctx.strokeStyle = '#FAB005';
-          ctx.lineWidth = 4;
-          ctx.lineCap = 'round';
+        ctx.translate(p.x, p.y);
+        if (p.hit) ctx.globalAlpha = 0.45;
+        if (p.tier === 'bumper') {
+          const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, p.radius * pulse);
+          grad.addColorStop(0, '#FFF0F6');
+          grad.addColorStop(0.6, '#F783AC');
+          grad.addColorStop(1, '#AE3EC9');
+          ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.arc(
-            basketX,
-            basketY + 6,
-            32,
-            -Math.PI / 2,
-            -Math.PI / 2 + (Math.PI * 2 * sim.basketCount) / 10
-          );
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      if (!sim.hasTappedOnce) {
-        const pulse = 1 + Math.sin(sim.time * 5) * 0.22;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(baseX, groundY - 85, 30 * pulse, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 224, 102, 0.55)';
-        ctx.beginPath();
-        ctx.arc(baseX, groundY - 85, 13, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Live Hand-Painted Animal Sprites
-      for (const b of sim.liveBuddies) {
-        const img = assets[b.id];
-        const bx = b.x;
-        const by = b.y + b.jumpOffset;
-        const size = b.isCaptain ? 76 : 56;
-
-        ctx.save();
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
-        ctx.beginPath();
-        ctx.ellipse(bx, by + size * 0.42, size * 0.34, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        if (img) {
-          const aspect = img.width / img.height;
-          const drawH = size;
-          const drawW = drawH * aspect;
-          ctx.save();
-          ctx.translate(bx, by);
-          if (b.vx < 0 && b.id !== 'owl') ctx.scale(-1, 1);
-          ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
-          ctx.restore();
-        }
-
-        if (b.isCaptain && assets.crown) {
-          const cw = 26;
-          const ch = cw * (assets.crown.height / assets.crown.width);
-          ctx.drawImage(assets.crown, bx - cw / 2, by - size * 0.56 - ch / 2, cw, ch);
-        }
-
-        if (b.happyTimer > 0) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 107, 107, 0.85)';
+          ctx.arc(0, 0, p.radius * pulse, 0, Math.PI * 2);
+          ctx.fill();
           ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(bx, by, size * 0.56, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FFFFFF';
           ctx.stroke();
-          ctx.restore();
-        }
-      }
-
-      // Mischievous Storm Cloud (soft gradient gouache style)
-      if (sim.stormCloud.active) {
-        const sc = sim.stormCloud;
-        ctx.save();
-        ctx.translate(sc.x, sc.y);
-        const cg = ctx.createLinearGradient(0, -28, 0, 22);
-        cg.addColorStop(0, sc.hitFlash > 0 ? '#FFC9C9' : '#748CAB');
-        cg.addColorStop(1, sc.hitFlash > 0 ? '#FFA8A8' : '#3E5C76');
-        ctx.fillStyle = cg;
-        ctx.strokeStyle = '#1D2D44';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(-20, 6, 18, 0, Math.PI * 2);
-        ctx.arc(0, -4, 24, 0, Math.PI * 2);
-        ctx.arc(22, 6, 17, 0, Math.PI * 2);
-        ctx.roundRect(-24, 2, 48, 18, 9);
-        ctx.fill();
-        ctx.stroke();
-        // Cute grumpy eyes
-        ctx.fillStyle = '#FFE066';
-        ctx.beginPath();
-        ctx.arc(-7, 2, 3, 0, Math.PI * 2);
-        ctx.arc(7, 2, 3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      // Gift Bubbles
-      for (const bub of sim.bubbles) {
-        if (assets.bubble) {
-          const d = bub.radius * 2.15;
-          ctx.drawImage(assets.bubble, bub.x - d / 2, bub.y - d / 2, d, d);
+          ctx.font = '900 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.strokeStyle = '#671D78';
+          ctx.lineWidth = 3.5;
+          ctx.strokeText('×2', 0, 1);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText('×2', 0, 1);
         } else {
-          drawGiftBubble(ctx, bub.x, bub.y, bub.radius, sim.time);
-        }
-      }
-
-      // Glowing Hand-Painted Stars
-      for (const s of sim.stars) {
-        const starImg = s.tier === 2 ? assets.star2 : s.tier === 1 ? assets.star1 : assets.star0;
-        const isActive = s.age < 2.2 || s.magnetized;
-        if (starImg) {
-          ctx.save();
-          ctx.translate(s.x, s.y);
-          if (isActive) {
-            const pulse = 1 + Math.sin(sim.time * 8) * 0.14;
-            const grad = ctx.createRadialGradient(0, 0, s.radius * 0.4, 0, 0, s.radius * 1.75 * pulse);
-            grad.addColorStop(
-              0,
-              s.tier === 2
-                ? 'rgba(240,101,149,0.5)'
-                : s.tier === 1
-                  ? 'rgba(77,171,247,0.5)'
-                  : 'rgba(255,212,59,0.55)'
-            );
-            grad.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(0, 0, s.radius * 1.75 * pulse, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            ctx.globalAlpha = 0.8;
+          const img = p.tier === 2 ? assets.star2 : p.tier === 1 ? assets.star1 : assets.star0;
+          const sz = p.radius * 2.2 * pulse;
+          if (img) {
+            ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
           }
-          ctx.rotate(s.rotation);
-          const sz = s.radius * 2.25;
-          ctx.drawImage(starImg, -sz / 2, -sz / 2, sz, sz);
-          ctx.restore();
         }
-      }
-
-      // Swipe Collecting Halo when dragging
-      if (ptr.isDown && !sim.holdingTree) {
-        ctx.save();
-        const halo = ctx.createRadialGradient(ptr.x, ptr.y, 12, ptr.x, ptr.y, 68);
-        halo.addColorStop(0, 'rgba(116, 192, 252, 0.28)');
-        halo.addColorStop(1, 'rgba(116, 192, 252, 0)');
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(ptr.x, ptr.y, 68, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(ptr.x, ptr.y, 34, 0, Math.PI * 2);
-        ctx.stroke();
         ctx.restore();
       }
 
-      // Particles & Rings
+      // Draw Dotted Parabolic Aim Line from Top Launcher
+      const speed = 560;
+      const vx0 = Math.cos(sim.aimAngle) * speed;
+      const vy0 = Math.sin(sim.aimAngle) * speed;
+      ctx.save();
+      for (let step = 1; step <= 11; step++) {
+        const t = step * 0.055;
+        const ax = launcherX + vx0 * t;
+        const ay = launcherY + vy0 * t + 0.5 * 470 * t * t;
+        if (ax < 10 || ax > w - 10 || ay > groundY) break;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.9 - step * 0.07})`;
+        ctx.beginPath();
+        ctx.arc(ax, ay, Math.max(2.5, 5.5 - step * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Draw Top Launcher Orb with Next Queued Ball!
+      const nextKind = getNextBallKind(sim.shotIndex);
+      ctx.save();
+      ctx.translate(launcherX, launcherY);
+      ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';
+      ctx.strokeStyle = '#FAB005';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const nextImg =
+        nextKind === 'bee'
+          ? assets.bee
+          : nextKind === 'bunny'
+            ? assets.bunny
+            : nextKind === 'fox'
+              ? assets.fox
+              : assets.star0;
+      if (nextImg) {
+        ctx.drawImage(nextImg, -17, -17, 34, 34);
+      }
+      ctx.restore();
+
+      // Draw Moving Wooden Basket
+      const bScale = 1 + sim.basketPop * 0.25;
+      ctx.save();
+      ctx.translate(sim.basketX, basketY);
+      // Glowing catch zone indicator
+      ctx.fillStyle = 'rgba(255, 212, 59, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, basketWidth * 0.52, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (assets.basket) {
+        const bw = basketWidth * bScale;
+        const bh = bw * (assets.basket.height / assets.basket.width) * 0.72;
+        ctx.drawImage(assets.basket, -bw / 2, -bh / 2, bw, bh);
+      }
+      ctx.restore();
+
+      // Draw Owl perched beside the basket if unlocked
+      if (owlCount > 0 && assets.owl) {
+        ctx.drawImage(assets.owl, sim.basketX + basketWidth * 0.45, basketY - 34, 36, 36);
+      }
+
+      // Draw Active Bouncing Balls
+      for (const b of sim.balls) {
+        const img =
+          b.kind === 'bee'
+            ? assets.bee
+            : b.kind === 'bunny'
+              ? assets.bunny
+              : b.kind === 'fox'
+                ? assets.fox
+                : assets.star0;
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.rotation);
+        const sz = b.radius * 2.2;
+        if (img) {
+          ctx.drawImage(img, -sz / 2, -sz / 2, sz, sz);
+        } else {
+          ctx.fillStyle = '#FFD43B';
+          ctx.beginPath();
+          ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Draw Particles
       for (const p of sim.particles) {
         const progress = p.life / p.maxLife;
         const alpha = 1 - progress;
@@ -1222,6 +865,52 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     };
   }, []);
 
+  const fireShot = () => {
+    const sim = simRef.current;
+    const props = propsRef.current;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (sim.shootCooldown > 0 || sim.balls.length >= 6) return;
+
+    sim.hasShotOnce = true;
+    sim.shootCooldown = 0.25;
+
+    const w = canvas.clientWidth;
+    const launcherX = w * 0.5;
+    const launcherY = 42;
+    const speed = 560;
+
+    const unlocked: BallKind[] = ['star'];
+    if ((props.buddies.bee || 0) > 0) unlocked.push('bee');
+    if ((props.buddies.bunny || 0) > 0) unlocked.push('bunny');
+    if ((props.buddies.fox || 0) > 0) unlocked.push('fox');
+    const kind = unlocked[sim.shotIndex % unlocked.length];
+    sim.shotIndex += 1;
+
+    const count = props.multiBallActive ? 3 : 1;
+    const spread = 0.22;
+    for (let i = 0; i < count; i++) {
+      const offset = count === 1 ? 0 : (i - 1) * spread;
+      const angle = sim.aimAngle + offset;
+      sim.balls.push({
+        x: launcherX,
+        y: launcherY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 16,
+        kind,
+        hasSplit: false,
+        shotMult: 1,
+        combo: 0,
+        stuckTimer: 0,
+        rotation: 0,
+      });
+    }
+
+    sound.playTreeTap();
+    props.onShotFired(12);
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     pointerRef.current.x = e.clientX - rect.left;
@@ -1229,273 +918,17 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     pointerRef.current.active = true;
   };
 
-  const handlePointerLeave = () => {
-    pointerRef.current.active = false;
-    pointerRef.current.isDown = false;
-    pointerRef.current.x = -999;
-    pointerRef.current.y = -999;
-    simRef.current.holdingTree = false;
-    simRef.current.chargeTime = 0;
-  };
-
-  const handlePointerUp = () => {
-    pointerRef.current.isDown = false;
-    const sim = simRef.current;
-    const props = propsRef.current;
-    const canvas = canvasRef.current;
-    if (!sim.holdingTree || !canvas) return;
-
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    const groundY = Math.min(h * 0.72, h - 132);
-    const treeCenterX = w * 0.5;
-    const charge = sim.chargeTime;
-
-    sim.holdingTree = false;
-    sim.chargeTime = 0;
-
-    if (charge >= 0.45) {
-      // Fountain Burst!
-      sound.playFountainBurst();
-      sim.treeScaleX = 0.86;
-      sim.treeScaleY = 1.22;
-      props.onTreeTap(25);
-      const count = Math.round(4 + charge * 7);
-      const baseTier: 0 | 1 | 2 = props.magicLevel >= 3 ? 2 : props.magicLevel >= 1 ? 1 : 0;
-      for (let i = 0; i < count; i++) {
-        const tier: 0 | 1 | 2 = i === 0 && baseTier < 2 ? ((baseTier + 1) as 1 | 2) : baseTier;
-        sim.stars.push({
-          x: treeCenterX + (Math.random() - 0.5) * 45,
-          y: groundY - 135,
-          vx: (Math.random() - 0.5) * 300,
-          vy: -(210 + Math.random() * 160),
-          tier,
-          radius: tier === 2 ? 21 : tier === 1 ? 17 : 13,
-          age: 0,
-          magnetized: false,
-          toBasket: false,
-          activeCatch: false,
-          rotation: Math.random() * Math.PI,
-          vr: (Math.random() - 0.5) * 8,
-        });
-      }
-    } else {
-      // Crisp normal tap
-      sound.playTreeTap();
-      sim.treeScaleX = 1.13;
-      sim.treeScaleY = 0.88;
-      sim.treeShake = 4.5;
-      props.onTreeTap(10);
-
-      for (let l = 0; l < 2; l++) {
-        sim.particles.push({
-          x: treeCenterX + (Math.random() - 0.5) * 90,
-          y: groundY - 120,
-          vx: (Math.random() - 0.5) * 70,
-          vy: 30 + Math.random() * 40,
-          life: 0,
-          maxLife: 0.9,
-          color: '#51CF66',
-          size: 6,
-        });
-      }
-
-      const dropCount = Math.min(6, 1 + Math.floor(props.treeLevel / 10));
-      const tier: 0 | 1 | 2 = props.magicLevel >= 3 ? 2 : props.magicLevel >= 1 ? 1 : 0;
-      for (let i = 0; i < dropCount; i++) {
-        sim.stars.push({
-          x: treeCenterX + (Math.random() - 0.5) * 55,
-          y: groundY - 130,
-          vx: (Math.random() - 0.5) * 230,
-          vy: -(165 + Math.random() * 135),
-          tier,
-          radius: tier === 2 ? 21 : tier === 1 ? 17 : 13,
-          age: 0,
-          magnetized: false,
-          toBasket: false,
-          activeCatch: false,
-          rotation: Math.random() * Math.PI,
-          vr: (Math.random() - 0.5) * 7,
-        });
-      }
-    }
-  };
-
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = e.currentTarget;
-    const rect = canvas.getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    pointerRef.current = { x, y, active: true, isDown: true };
+    pointerRef.current = { x, y, active: true };
 
-    const sim = simRef.current;
-    const props = propsRef.current;
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    const groundY = Math.min(h * 0.72, h - 132);
-    sim.hasTappedOnce = true;
-
-    // 1. Storm Cloud tap
-    if (
-      sim.stormCloud.active &&
-      Math.hypot(x - sim.stormCloud.x, y - sim.stormCloud.y) <= 46
-    ) {
-      sim.stormCloud.hp -= 1;
-      sim.stormCloud.hitFlash = 1;
-      sound.playBubblePop();
-      if (sim.stormCloud.hp <= 0) {
-        sim.stormCloud.active = false;
-        sound.playLevelUp();
-        sim.stars.push({
-          x: sim.stormCloud.x,
-          y: sim.stormCloud.y,
-          vx: 0,
-          vy: -120,
-          tier: 2,
-          radius: 21,
-          age: 0,
-          magnetized: false,
-          toBasket: false,
-          activeCatch: false,
-          rotation: 0,
-          vr: 6,
-        });
-      }
-      return;
-    }
-
-    // 2. Night Shooting Star
-    if (
-      sim.shootingStar.active &&
-      Math.hypot(x - sim.shootingStar.x, y - sim.shootingStar.y) <= 40
-    ) {
-      sim.shootingStar.active = false;
-      sound.playLevelUp();
-      props.onShootStarCaught();
-      for (let k = 0; k < 6; k++) {
-        sim.stars.push({
-          x: sim.shootingStar.x,
-          y: sim.shootingStar.y,
-          vx: (Math.random() - 0.5) * 260,
-          vy: -(80 + Math.random() * 140),
-          tier: 1,
-          radius: 17,
-          age: 0,
-          magnetized: false,
-          toBasket: false,
-          activeCatch: false,
-          rotation: 0,
-          vr: 6,
-        });
-      }
-      return;
-    }
-
-    // 3. Prize Bubble
-    for (let i = sim.bubbles.length - 1; i >= 0; i--) {
-      const bub = sim.bubbles[i];
-      if (Math.hypot(x - bub.x, y - bub.y) <= bub.radius + 16) {
-        sim.bubbles.splice(i, 1);
-        sound.playBubblePop();
-        const tier: 0 | 1 | 2 = props.magicLevel >= 2 ? 1 : 0;
-        for (let k = 0; k < 5; k++) {
-          sim.stars.push({
-            x: bub.x,
-            y: bub.y,
-            vx: (Math.random() - 0.5) * 240,
-            vy: -(110 + Math.random() * 150),
-            tier,
-            radius: tier === 1 ? 17 : 13,
-            age: 0,
-            magnetized: false,
-            toBasket: false,
-            activeCatch: false,
-            rotation: 0,
-            vr: (Math.random() - 0.5) * 8,
-          });
-        }
-        return;
-      }
-    }
-
-    // 4. Sun / Moon
-    if (Math.hypot(x - (w - 58), y - 56) <= 38) {
-      sound.playBubblePop();
-      sim.stars.push({
-        x: w - 58,
-        y: 80,
-        vx: -80,
-        vy: 40,
-        tier: props.isNight ? 1 : 0,
-        radius: props.isNight ? 17 : 13,
-        age: 0,
-        magnetized: false,
-        toBasket: false,
-        activeCatch: false,
-        rotation: 0,
-        vr: 5,
-      });
-      return;
-    }
-
-    // 5. Pet Live Buddy
-    for (const b of sim.liveBuddies) {
-      if (Math.hypot(x - b.x, y - (b.y + b.jumpOffset)) <= 38) {
-        sound.playPetHeart();
-        b.jumpOffset = -22;
-        b.happyTimer = 5;
-        sim.particles.push({
-          x: b.x,
-          y: b.y - 30,
-          vx: 0,
-          vy: -40,
-          life: 0,
-          maxLife: 0.85,
-          color: '#FF6B6B',
-          size: 18,
-          text: '♥ ×2',
-        });
-        sim.stars.push({
-          x: b.x,
-          y: b.y - 12,
-          vx: (Math.random() - 0.5) * 90,
-          vy: -160,
-          tier: b.isCaptain ? 1 : 0,
-          radius: b.isCaptain ? 17 : 13,
-          age: 0,
-          magnetized: false,
-          toBasket: false,
-          activeCatch: false,
-          rotation: 0,
-          vr: 5,
-        });
-        return;
-      }
-    }
-
-    // 6. Start Holding Tree (tap or charge-up!)
-    const treeCenterX = w * 0.5;
-    if (
-      Math.abs(x - treeCenterX) <= 145 &&
-      y >= groundY - 280 &&
-      y <= groundY + 25
-    ) {
-      sim.holdingTree = true;
-      sim.chargeTime = 0;
-      sim.chargeTickTimer = 0.12;
-    } else if (y > groundY) {
-      sim.particles.push({
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        life: 0,
-        maxLife: 0.5,
-        color: '#FF8787',
-        size: 16,
-        ring: true,
-      });
-    }
+    const w = e.currentTarget.clientWidth;
+    const dx = x - w * 0.5;
+    const dy = Math.max(24, y - 42);
+    simRef.current.aimAngle = Math.max(0.24, Math.min(Math.PI - 0.24, Math.atan2(dy, dx)));
+    fireShot();
   };
 
   return (
@@ -1504,9 +937,6 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       className="canvas-stage"
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onPointerLeave={handlePointerLeave}
     />
   );
 };

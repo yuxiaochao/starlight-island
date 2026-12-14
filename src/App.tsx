@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   BUDDIES,
-  type BuddyId,
   ERA_ICONS,
   getCosmicEra,
   getTreeUpgradeCost,
@@ -13,7 +12,6 @@ import { sound } from './utils/sound';
 import { CanvasStage } from './components/CanvasStage';
 import { ResetModal } from './components/Modals';
 import {
-  CrownIcon,
   MoonIcon,
   ResetIcon,
   SoundIcon,
@@ -27,21 +25,17 @@ interface SaveState {
   treeLevel: number;
   magicLevel: number;
   buddies: Record<string, number>;
-  captains: Record<string, number>;
-  partyCelebrated: boolean;
   muted: boolean;
   lastSavedAt: number;
 }
 
-const SAVE_KEY = 'starlight-island-v3';
+const SAVE_KEY = 'starlight-island-v4';
 
 const DEFAULT_SAVE: SaveState = {
   stars: 0,
   treeLevel: 1,
   magicLevel: 0,
   buddies: {},
-  captains: {},
-  partyCelebrated: false,
   muted: false,
   lastSavedAt: Date.now(),
 };
@@ -55,7 +49,6 @@ function loadSave(): { state: SaveState; offlineGain: number } {
       ...DEFAULT_SAVE,
       ...parsed,
       buddies: parsed.buddies || {},
-      captains: parsed.captains || {},
     };
     const elapsedSec = Math.min(
       3600,
@@ -63,11 +56,11 @@ function loadSave(): { state: SaveState; offlineGain: number } {
     );
     let totalBuddies = 0;
     for (const b of BUDDIES) {
-      totalBuddies += (merged.buddies[b.id] || 0) + (merged.captains[b.id] || 0) * 3;
+      totalBuddies += merged.buddies[b.id] || 0;
     }
     const offlineGain =
       elapsedSec >= 20 && totalBuddies > 0
-        ? Math.max(3, Math.floor((elapsedSec / 6) * totalBuddies))
+        ? Math.max(5, Math.floor((elapsedSec / 6) * totalBuddies))
         : 0;
     return { state: merged, offlineGain };
   } catch {
@@ -86,8 +79,8 @@ export function App() {
   const [isNight, setIsNight] = useState(false);
   const [rainbowCharge, setRainbowCharge] = useState(0);
   const [rainbowActive, setRainbowActive] = useState(false);
-  const [magnetActive, setMagnetActive] = useState(false);
-  const [magnetCooldown, setMagnetCooldown] = useState(0);
+  const [multiBallActive, setMultiBallActive] = useState(false);
+  const [multiBallCooldown, setMultiBallCooldown] = useState(0);
   const [combo, setCombo] = useState(0);
   const [jarPop, setJarPop] = useState(false);
   const [celebrateTrigger, setCelebrateTrigger] = useState(0);
@@ -125,19 +118,19 @@ export function App() {
   }, [rainbowActive]);
 
   useEffect(() => {
-    if (!magnetActive) return;
+    if (!multiBallActive) return;
     const t = setTimeout(() => {
-      setMagnetActive(false);
-      setMagnetCooldown(18);
-    }, 6000);
+      setMultiBallActive(false);
+      setMultiBallCooldown(14);
+    }, 8000);
     return () => clearTimeout(t);
-  }, [magnetActive]);
+  }, [multiBallActive]);
 
   useEffect(() => {
-    if (magnetCooldown <= 0) return;
-    const t = setTimeout(() => setMagnetCooldown((c) => Math.max(0, c - 1)), 1000);
+    if (multiBallCooldown <= 0) return;
+    const t = setTimeout(() => setMultiBallCooldown((c) => Math.max(0, c - 1)), 1000);
     return () => clearTimeout(t);
-  }, [magnetCooldown]);
+  }, [multiBallCooldown]);
 
   const currentEra = getCosmicEra(state.treeLevel);
   const nextMilestone =
@@ -154,11 +147,11 @@ export function App() {
     }));
   }, []);
 
-  const handleTreeTap = useCallback(
-    (chargeBonus = 10) => {
+  const handleShotFired = useCallback(
+    (chargeGain: number) => {
       if (rainbowActive) return;
       setRainbowCharge((prev) => {
-        const next = Math.min(100, prev + chargeBonus);
+        const next = Math.min(100, prev + chargeGain);
         if (next >= 100) {
           sound.playLevelUp();
           setRainbowActive(true);
@@ -171,29 +164,17 @@ export function App() {
     [rainbowActive]
   );
 
-  const handleShootStarCaught = useCallback(() => {
-    setCelebrateTrigger((c) => c + 1);
-  }, []);
-
   const treeCost = getTreeUpgradeCost(state.treeLevel);
   const canUpgradeTree = state.stars >= treeCost;
 
-  const mergeableBuddy = BUDDIES.find(
-    (b) => (state.buddies[b.id] || 0) >= 3
-  );
-
   const nextBuddy = (() => {
     for (const b of BUDDIES) {
-      if ((state.buddies[b.id] || 0) + (state.captains[b.id] || 0) === 0) return b;
+      if ((state.buddies[b.id] || 0) === 0) return b;
     }
     let cheapest = BUDDIES[0];
-    let minCost = getBuddyCost(
-      cheapest,
-      (state.buddies[cheapest.id] || 0) + (state.captains[cheapest.id] || 0) * 3
-    );
+    let minCost = getBuddyCost(cheapest, state.buddies[cheapest.id] || 0);
     for (const b of BUDDIES) {
-      const totalBought = (state.buddies[b.id] || 0) + (state.captains[b.id] || 0) * 3;
-      const c = getBuddyCost(b, totalBought);
+      const c = getBuddyCost(b, state.buddies[b.id] || 0);
       if (c < minCost) {
         minCost = c;
         cheapest = b;
@@ -202,14 +183,12 @@ export function App() {
     return cheapest;
   })();
 
-  const nextBuddyBought =
-    (state.buddies[nextBuddy.id] || 0) + (state.captains[nextBuddy.id] || 0) * 3;
-  const buddyCost = getBuddyCost(nextBuddy, nextBuddyBought);
+  const buddyCount = state.buddies[nextBuddy.id] || 0;
+  const buddyCost = getBuddyCost(nextBuddy, buddyCount);
   const canBuyBuddy = state.stars >= buddyCost;
 
   const magicCost = getMagicUpgradeCost(state.magicLevel);
   const canBuyMagic = state.stars >= magicCost;
-
   const nextStarTier: 0 | 1 | 2 = state.magicLevel >= 3 ? 2 : 1;
 
   const handleUpgradeTree = () => {
@@ -228,30 +207,10 @@ export function App() {
     }));
   };
 
-  const handleBuddyOrMerge = () => {
-    if (mergeableBuddy) {
-      const id: BuddyId = mergeableBuddy.id;
-      sound.playLevelUp();
-      setCelebrateTrigger((c) => c + 1);
-      setState((prev) => ({
-        ...prev,
-        buddies: {
-          ...prev.buddies,
-          [id]: Math.max(0, (prev.buddies[id] || 0) - 3),
-        },
-        captains: {
-          ...prev.captains,
-          [id]: (prev.captains[id] || 0) + 1,
-        },
-      }));
-      return;
-    }
-
+  const handleBuyBuddy = () => {
     if (!canBuyBuddy) return;
     sound.playLevelUp();
-    const isFirst =
-      (state.buddies[nextBuddy.id] || 0) + (state.captains[nextBuddy.id] || 0) === 0;
-    if (isFirst) {
+    if (buddyCount === 0) {
       setCelebrateTrigger((c) => c + 1);
     }
     setState((prev) => ({
@@ -275,24 +234,23 @@ export function App() {
     }));
   };
 
-  const handleActivateMagnet = () => {
-    if (magnetActive || magnetCooldown > 0) return;
+  const handleActivateMultiBall = () => {
+    if (multiBallActive || multiBallCooldown > 0) return;
     sound.playLevelUp();
-    setMagnetActive(true);
+    setMultiBallActive(true);
   };
 
   const handleReset = () => {
     setState({ ...DEFAULT_SAVE, lastSavedAt: Date.now() });
     setRainbowCharge(0);
     setRainbowActive(false);
-    setMagnetActive(false);
-    setMagnetCooldown(0);
+    setMultiBallActive(false);
+    setMultiBallCooldown(0);
     setShowReset(false);
   };
 
   return (
     <div className="toy-shell">
-      {/* Zero-Text Top HUD (Icons + Numbers only) */}
       <header className="toy-header">
         <div className="hud-left">
           <div className="stage-pill">
@@ -337,7 +295,6 @@ export function App() {
         </div>
       </header>
 
-      {/* Visual Rainbow / Combo Bar (Icons + Numbers only) */}
       <div className="rainbow-bar-wrap">
         <div
           className={`rainbow-bar-fill ${rainbowActive ? 'active' : ''}`}
@@ -352,25 +309,21 @@ export function App() {
         </span>
       </div>
 
-      {/* 60fps Illustrated Canvas Stage */}
       <main className="stage-container">
         <CanvasStage
           treeLevel={state.treeLevel}
           magicLevel={state.magicLevel}
           buddies={state.buddies}
-          captains={state.captains}
           isNight={isNight}
           rainbowActive={rainbowActive}
-          magnetActive={magnetActive}
+          multiBallActive={multiBallActive}
           celebrateTrigger={celebrateTrigger}
           onCollectStar={handleCollectStar}
-          onTreeTap={handleTreeTap}
+          onShotFired={handleShotFired}
           onComboChange={setCombo}
-          onShootStarCaught={handleShootStarCaught}
         />
       </main>
 
-      {/* Bottom 4 Icon-and-Number Toy Buttons */}
       <footer className="toy-dock">
         <button
           type="button"
@@ -388,29 +341,19 @@ export function App() {
 
         <button
           type="button"
-          className={`toy-btn ${mergeableBuddy ? 'btn-merge ready' : `btn-buddy ${canBuyBuddy ? 'ready' : ''}`}`}
-          disabled={!mergeableBuddy && !canBuyBuddy}
-          onClick={handleBuddyOrMerge}
-          aria-label="Summon or Merge Buddy"
+          className={`toy-btn btn-buddy ${canBuyBuddy ? 'ready' : ''}`}
+          disabled={!canBuyBuddy}
+          onClick={handleBuyBuddy}
+          aria-label="Summon Skill Ball"
         >
-          {mergeableBuddy ? (
-            <CrownIcon size={36} />
-          ) : (
-            <img
-              src={`./assets/buddy-${nextBuddy.id}.png`}
-              alt=""
-              className="toy-sprite-icon"
-            />
-          )}
+          <img
+            src={`./assets/buddy-${nextBuddy.id}.png`}
+            alt=""
+            className="toy-sprite-icon"
+          />
           <div className="toy-cost-pill">
-            {mergeableBuddy ? (
-              <span>3 → 1</span>
-            ) : (
-              <>
-                <StarIcon size={18} tier={0} />
-                <span>{formatStars(buddyCost)}</span>
-              </>
-            )}
+            <StarIcon size={18} tier={0} />
+            <span>{formatStars(buddyCost)}</span>
           </div>
         </button>
 
@@ -433,25 +376,28 @@ export function App() {
 
         <button
           type="button"
-          className={`toy-btn btn-magnet ${!magnetActive && magnetCooldown === 0 ? 'ready' : ''}`}
-          disabled={magnetActive || magnetCooldown > 0}
-          onClick={handleActivateMagnet}
-          aria-label="Magnet"
+          className={`toy-btn btn-magnet ${!multiBallActive && multiBallCooldown === 0 ? 'ready' : ''}`}
+          disabled={multiBallActive || multiBallCooldown > 0}
+          onClick={handleActivateMultiBall}
+          aria-label="Multi Ball"
         >
-          <img src="./assets/icon-magnet.png" alt="" className="toy-sprite-icon" />
+          <div className="magic-pair">
+            <StarIcon size={20} tier={0} />
+            <StarIcon size={24} tier={1} />
+            <StarIcon size={20} tier={0} />
+          </div>
           <div className="toy-cost-pill">
             <span>
-              {magnetActive
-                ? '⚡'
-                : magnetCooldown > 0
-                  ? `${magnetCooldown}s`
-                  : '×2'}
+              {multiBallActive
+                ? '⚡ ×3'
+                : multiBallCooldown > 0
+                  ? `${multiBallCooldown}s`
+                  : '×3'}
             </span>
           </div>
         </button>
       </footer>
 
-      {/* Zero-Text Offline Gift */}
       {offlineReward > 0 && (
         <div className="modal-backdrop">
           <div className="modal-card" style={{ textAlign: 'center' }}>
