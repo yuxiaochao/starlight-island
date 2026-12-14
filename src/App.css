@@ -3,7 +3,8 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  max-height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   overflow: hidden;
   background: #dff4ff;
 }
@@ -31,6 +32,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
   background: #e6fcf5;
   border: 2px solid #63e6be;
   box-shadow: 0 3px 0 #38d9a9;
@@ -399,19 +401,76 @@
 }
 
 @media (max-width: 560px) {
+  .toy-header {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .stage-pill {
+    padding: 4px 8px;
+    gap: 4px;
+    font-size: 0.85rem;
+  }
+
+  .lv-tag {
+    font-size: 0.78rem;
+    padding: 1px 6px;
+  }
+
+  .next-goal-tag {
+    display: none;
+  }
+
+  .star-jar {
+    padding: 4px 12px;
+    gap: 5px;
+    border-width: 2px;
+  }
+
+  .star-jar img {
+    width: 22px;
+    height: 22px;
+  }
+
+  .jar-count {
+    font-size: 1.25rem;
+  }
+
+  .hud-btns {
+    gap: 5px;
+  }
+
+  .hud-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
   .goal-pill {
     display: none;
   }
 
   .toy-dock {
-    width: calc(100% - 20px);
-    gap: 8px;
-    padding: 8px 10px 12px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: calc(100% - 16px);
+    gap: 6px;
+    padding: 8px 8px 10px;
   }
 
   .toy-btn {
     width: auto;
     flex: 1;
-    height: 82px;
+    height: 78px;
+    padding: 6px 4px;
+  }
+
+  .toy-sprite-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .toy-cost-pill {
+    font-size: 0.85rem;
+    padding: 2px 7px;
   }
 }
