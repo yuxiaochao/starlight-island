@@ -154,19 +154,22 @@ export function App() {
     }));
   }, []);
 
-  const handleTreeTap = useCallback(() => {
-    if (rainbowActive) return;
-    setRainbowCharge((prev) => {
-      const next = prev + 10;
-      if (next >= 100) {
-        sound.playLevelUp();
-        setRainbowActive(true);
-        setCelebrateTrigger((c) => c + 1);
-        return 100;
-      }
-      return next;
-    });
-  }, [rainbowActive]);
+  const handleTreeTap = useCallback(
+    (chargeBonus = 10) => {
+      if (rainbowActive) return;
+      setRainbowCharge((prev) => {
+        const next = Math.min(100, prev + chargeBonus);
+        if (next >= 100) {
+          sound.playLevelUp();
+          setRainbowActive(true);
+          setCelebrateTrigger((c) => c + 1);
+          return 100;
+        }
+        return next;
+      });
+    },
+    [rainbowActive]
+  );
 
   const handleShootStarCaught = useCallback(() => {
     setCelebrateTrigger((c) => c + 1);

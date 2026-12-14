@@ -1,4 +1,4 @@
-// Web Audio API synthesizer with ascending combo scale, merge chimes, and tactile pops
+// Web Audio API synthesizer for playful, tactile children's game sounds
 
 class SoundManager {
   private ctx: AudioContext | null = null;
@@ -39,6 +39,73 @@ class SoundManager {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.1);
+  }
+
+  public playChargeTick(progress: number) {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const freq = 280 + progress * 440;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  public playFountainBurst() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [392.0, 523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = now + i * 0.035;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.14, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.23);
+    });
+  }
+
+  public playBasketLaunch() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(1280, now + 0.25);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.29);
+
+    [783.99, 1046.5, 1318.5].forEach((freq, i) => {
+      const o2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      const t = now + 0.14 + i * 0.05;
+      o2.type = 'triangle';
+      o2.frequency.setValueAtTime(freq, t);
+      g2.gain.setValueAtTime(0.14, t);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      o2.connect(g2);
+      g2.connect(ctx.destination);
+      o2.start(t);
+      o2.stop(t + 0.23);
+    });
   }
 
   public playStarCollect(combo = 0) {

@@ -183,16 +183,16 @@ export function drawSunOrMoon(
     ctx.lineWidth = 2;
     ctx.stroke();
   } else {
-    // Glowing Crescent Moon
-    ctx.beginPath();
-    ctx.arc(0, 0, 25, 0, Math.PI * 2);
+    // Clean Glowing Crescent Moon (no dark overlapping circle)
     ctx.fillStyle = '#FFF3BF';
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#FFE066';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(9, -6, 20, 0, Math.PI * 2);
-    ctx.fillStyle = '#22314A';
+    ctx.arc(0, 0, 24, 0.35 * Math.PI, 1.65 * Math.PI, false);
+    ctx.arc(10, -4, 19, 1.5 * Math.PI, 0.5 * Math.PI, true);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
   }
 
   ctx.restore();
