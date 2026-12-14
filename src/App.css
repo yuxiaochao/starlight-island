@@ -1,0 +1,417 @@
+.toy-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+  background: #dff4ff;
+}
+
+/* Top HUD */
+.toy-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 18px;
+  background: rgba(255, 253, 247, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid #f0e2b6;
+  z-index: 20;
+}
+
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #e6fcf5;
+  border: 2px solid #63e6be;
+  box-shadow: 0 3px 0 #38d9a9;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-weight: 900;
+  color: #087f5b;
+}
+
+.goal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #fff0f6;
+  border: 2px solid #faa2c1;
+  box-shadow: 0 3px 0 #f783ac;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-weight: 900;
+  color: #a61e4d;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lv-tag {
+  background: #20c997;
+  color: #ffffff;
+  font-size: 0.85rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.next-goal-tag {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #087f5b;
+  opacity: 0.85;
+}
+
+.star-jar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: linear-gradient(180deg, #fff9db 0%, #fff3bf 100%);
+  border: 3px solid #fcc419;
+  box-shadow: 0 4px 0 #e67700, 0 6px 14px rgba(230, 119, 0, 0.16);
+  border-radius: 999px;
+  padding: 6px 24px;
+  transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.star-jar.jar-pop {
+  transform: scale(1.16);
+}
+
+.jar-count {
+  font-size: 1.65rem;
+  font-weight: 900;
+  color: #d9480f;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  border: 2px solid #e9d8a6;
+  box-shadow: 0 3px 0 #d8c38a;
+  background: linear-gradient(180deg, #ffffff 0%, #fff9eb 100%);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.hud-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #d8c38a;
+}
+
+/* Rainbow Bar */
+.rainbow-bar-wrap {
+  position: relative;
+  height: 24px;
+  background: #fff9db;
+  border-bottom: 2px solid #ffe066;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  z-index: 15;
+}
+
+.rainbow-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #ff8787, #ffd43b, #69db7c, #74c0fc);
+  transition: width 0.2s ease-out;
+}
+
+.rainbow-bar-fill.active {
+  animation: rainbow-pulse 0.6s ease-in-out infinite alternate;
+}
+
+.rainbow-bar-label {
+  position: relative;
+  z-index: 2;
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #495057;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stage */
+.stage-container {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.canvas-stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* Floating Cozy Toy Dock */
+.toy-dock {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 16px 14px;
+  background: rgba(255, 253, 247, 0.88);
+  backdrop-filter: blur(10px);
+  border: 3px solid rgba(255, 255, 255, 0.95);
+  border-radius: 32px;
+  box-shadow: 0 12px 30px rgba(30, 60, 40, 0.18);
+  z-index: 30;
+}
+
+.toy-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 104px;
+  height: 92px;
+  padding: 8px;
+  border-radius: 24px;
+  border: 3px solid #ffffff;
+  cursor: not-allowed;
+  filter: saturate(0.38) opacity(0.76);
+  transition: transform 0.12s ease, filter 0.2s ease, box-shadow 0.12s ease;
+}
+
+.toy-btn.btn-water {
+  background: linear-gradient(180deg, #e7f5ff 0%, #a5d8ff 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.8), 0 6px 0 #339af0, 0 10px 16px rgba(51, 154, 240, 0.22);
+  color: #1864ab;
+}
+
+.toy-btn.btn-buddy {
+  background: linear-gradient(180deg, #ebfbee 0%, #b2f2bb 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.8), 0 6px 0 #40c057, 0 10px 16px rgba(64, 192, 87, 0.22);
+  color: #2b8a3e;
+}
+
+.toy-btn.btn-merge {
+  background: linear-gradient(180deg, #fff9db 0%, #ffe066 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.85), 0 6px 0 #f59f00, 0 10px 16px rgba(245, 159, 0, 0.28);
+  color: #d9480f;
+}
+
+.toy-btn.btn-magic {
+  background: linear-gradient(180deg, #f8f0fc 0%, #eebefa 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.8), 0 6px 0 #ae3ec9, 0 10px 16px rgba(174, 62, 201, 0.22);
+  color: #862e9c;
+}
+
+.toy-btn.btn-magnet {
+  background: linear-gradient(180deg, #fff5f5 0%, #ffc9c9 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.8), 0 6px 0 #fa5252, 0 10px 16px rgba(250, 82, 82, 0.22);
+  color: #c92a2a;
+}
+
+.toy-btn.ready {
+  cursor: pointer;
+  filter: none;
+  animation: toy-bounce 1.5s ease-in-out infinite;
+}
+
+.toy-btn.ready:hover {
+  transform: translateY(-2px);
+}
+
+.toy-btn.ready:active {
+  transform: translateY(4px);
+  animation: none;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.6), 0 2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.toy-sprite-icon {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.14));
+}
+
+.magic-pair {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toy-cost-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.88);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.95rem;
+  font-weight: 900;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 41, 59, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 80;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 340px;
+  background: #fffdf7;
+  border: 4px solid #ffd43b;
+  border-radius: 28px;
+  padding: 20px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.modal-icon {
+  font-size: 1.8rem;
+}
+
+.close-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid #dee2e6;
+  background: #ffffff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.math-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.math-question {
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: #d9480f;
+}
+
+.math-input {
+  width: 120px;
+  text-align: center;
+  font-size: 1.6rem;
+  font-weight: 900;
+  padding: 8px;
+  border-radius: 14px;
+  border: 3px solid #ffd43b;
+  outline: none;
+}
+
+.math-input.input-shake {
+  border-color: #ff6b6b;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 14px;
+}
+
+.btn-secondary,
+.btn-danger,
+.btn-collect {
+  min-width: 68px;
+  padding: 10px 20px;
+  border-radius: 16px;
+  font-size: 1.2rem;
+  font-weight: 900;
+  cursor: pointer;
+  border: none;
+}
+
+.btn-secondary {
+  background: #e9ecef;
+  color: #495057;
+}
+
+.btn-danger {
+  background: #ff6b6b;
+  color: #ffffff;
+}
+
+.btn-collect {
+  background: #40c057;
+  color: #ffffff;
+  font-size: 1.4rem;
+}
+
+@keyframes toy-bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes rainbow-pulse {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .goal-pill {
+    display: none;
+  }
+
+  .toy-dock {
+    width: calc(100% - 20px);
+    gap: 8px;
+    padding: 8px 10px 12px;
+  }
+
+  .toy-btn {
+    width: auto;
+    flex: 1;
+    height: 82px;
+  }
+}
